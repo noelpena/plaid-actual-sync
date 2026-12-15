@@ -6,6 +6,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { PlaidApiError, transactionsSyncAll } from "./plaid.js";
 import { openBudget } from "./actual-budget.js";
+import { carryOverPending } from "./pending-carryover.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -238,6 +239,8 @@ function saveSyncLog(status, message, stats = {}) {
 // Delete transactions from an Actual account whose imported_id is in removedIds.
 // Plaid's removed[] covers reversed pendings and pending→posted swaps (the
 // posted version arrives separately in added[] with a new transaction_id).
+// Swaps whose pending version is in Actual are carried over first by
+// carryOverPending, so only reversed pendings reach this.
 async function deleteRemovedTransactions(actualAccountId, removedIds) {
   if (removedIds.size === 0) return 0;
   const existing = await actual.getTransactions(actualAccountId);
@@ -369,6 +372,11 @@ async function syncOneItem({ item, mappings, plaidConfig, backupDir }) {
     let oldestImportedDate = null;
 
     if (rawUpserts.length > 0) {
+      // Before importing: posted versions of pending charges take over the
+      // pending transaction in Actual, so its category survives.
+      const carried = await carryOverPending(actual, mapping.actualAccountId, rawUpserts, removedIds);
+      if (carried > 0) console.log(`   [${mLabel}] Kept ${carried} pending transaction(s) as they posted`);
+
       const transactions = transformTransactions(rawUpserts);
       oldestImportedDate = transactions.reduce(
         (min, t) => (min == null || t.date < min ? t.date : min),
