@@ -273,12 +273,8 @@ async function maybeReconcile({ mapping, plaidAccount, oldestImportedDate }) {
   let actualCents;
   try {
     if (typeof actual.getAccountBalance === "function") {
-      const bal = await actual.getAccountBalance(mapping.actualAccountId);
-      actualCents = Math.round(Number(bal) * 100); // SDK returns cents in some versions, dollars in others
-      // Heuristic: if value is suspiciously large vs the bank's, assume it was already in cents
-      if (Math.abs(actualCents) > Math.abs(bankCents) * 1000) {
-        actualCents = Math.round(Number(bal));
-      }
+      // Integer cents, like transaction amounts
+      actualCents = await actual.getAccountBalance(mapping.actualAccountId);
     } else {
       const txs = await actual.getTransactions(mapping.actualAccountId);
       actualCents = txs.reduce((s, t) => s + (t.amount || 0), 0);
